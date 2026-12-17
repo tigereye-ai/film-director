@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>映像の企画と生成設定 | Magi Film Director</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #101315;
+    --panel: #191d20;
+    --line: #353a3d;
+    --control: #22272a;
+    --text: #f5f3ec;
+    --muted: #b1b9bc;
+    --accent: #ffca80;
+    --tint: #3b3126;
+    --error: #ffac9d;
+    --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  main { width: min(1040px, 100% - 32px); margin: 20px auto 32px; }
+  header, .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: clamp(22px, 5vw, 30px); letter-spacing: .03em; line-height: 1.4; }
+  h2, legend { font-size: 16px; font-weight: 650; }
+  .brand { display: flex; align-items: center; gap: 8px; color: var(--accent); font: 600 11px/1.3 var(--mono); letter-spacing: .13em; margin-bottom: 6px; }
+  .brand svg { width: 20px; height: 20px; }
+  svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; background: transparent; border: 0; padding: 0; }
+  button, .choice, .number { border-radius: 8px; min-height: 44px; }
+  button, .choice { display: inline-flex; justify-content: center; align-items: center; gap: 7px; }
+  :focus-visible, input:focus-visible + .choice { outline: 3px solid #a9dfff; outline-offset: 3px; }
+  #reset { color: var(--muted); font-size: 13px; flex-shrink: 0; padding: 0 3px; }
+  #reset:hover { color: var(--text); }
+  .intro, .note, footer, #status, .alert { color: var(--muted); font-size: 13px; line-height: 1.7; }
+  .intro { margin: 8px 0 16px; }
+  .layout { display: grid; gap: 14px; align-items: start; }
+  .panel { min-width: 0; background: var(--panel); padding: 16px; border-radius: 16px; border: 1px solid var(--line); }
+  fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+  fieldset + fieldset { margin-top: 18px; }
+  legend { padding: 0; margin-bottom: 8px; }
+  legend span { color: var(--accent); font: 12px var(--mono); letter-spacing: .04em; margin-right: 10px; }
+  .options { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 6px; }
+  .options label { position: relative; }
+  input[type=radio] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .choice, .preset, .number {
+    width: 100%;
+    background: var(--control);
+    border: 1px solid #42494c;
+    font-size: 14px;
+    font-weight: 550;
+    line-height: 1.35;
+  }
+  .choice { cursor: pointer; height: 100%; }
+  input:checked + .choice, .preset[aria-pressed=true] {
+    color: var(--accent);
+    background: var(--tint);
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 .5px var(--accent);
+    font-weight: 700;
+  }
+  @media (hover:hover) {
+    input:enabled:not(:checked) + .choice:hover, .preset[aria-pressed=false]:hover { border-color: var(--muted); }
+    #copy:enabled:hover { background: #ffda9e; }
+  }
+  input:disabled + .choice { cursor: not-allowed; color: #92999c; background: #191d20; border-color: var(--line); text-decoration: line-through; }
+  input:disabled:checked + .choice, .number:has([aria-invalid=true]) { color: var(--error); background: #402927; border-color: var(--error); box-shadow: none; }
+  #models .choice { flex-direction: column; gap: 1px; padding: 8px 2px; }
+  #models small { font-weight: 500; font-size: 12px; }
+  .duration { display: grid; grid-template-columns: 1fr 72px; gap: 8px; }
+  .number { display: flex; align-items: center; padding-right: 7px; gap: 2px; }
+  #seconds { min-width: 0; flex: 1; width: 0; background: transparent; border: 0; padding: 6px 0; text-align: center; font-size: 16px; }
+  .number span { color: var(--muted); font-size: 13px; }
+  #ratios { --cols: 3; }
+  #ratios .choice { gap: 8px; }
+  .shape { display: block; width: var(--w); height: var(--h); border: 1.6px solid currentColor; border-radius: 2px; }
+  .note, .alert { margin-top: 6px; }
+  .alert, #status.warning { color: var(--error); }
+  .alert:empty { display: none; }
+  .monitor { display: none; }
+  #prompt {
+    display: block;
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: #111517;
+    padding: 12px 14px;
+    margin: 10px 0 12px;
+    resize: vertical;
+    font-size: 16px;
+    line-height: 1.75;
+    min-height: 7em;
+    overflow-wrap: anywhere;
+  }
+  #copy { width: 100%; min-height: 48px; background: var(--accent); color: #2a2014; font-weight: 700; gap: 10px; }
+  #copy:disabled { color: var(--muted); background: var(--line); cursor: not-allowed; }
+  #status { margin-top: 8px; text-align: center; min-height: 1.7em; }
+  #status.success { color: var(--accent); }
+  footer { margin-top: 14px; padding: 0 2px; }
+  footer p + p { margin-top: 7px; }
+  footer strong { color: var(--text); }
+  @media (max-width: 359px) {
+    main { width: calc(100% - 20px); }
+    .panel { padding: 12px; }
+    .brand { font-size: 10px; letter-spacing: .04em; }
+    #reset { font-size: 12px; gap: 4px; }
+    #ratios .choice { gap: 5px; }
+    .duration, .options { gap: 4px; }
+  }
+  @media (min-width: 520px) {
+    #models .choice { flex-direction: row; gap: 4px; min-height: 50px; }
+    #models small { font: inherit; }
+    #ratios { --cols: 6; }
+    #ratios .choice { flex-direction: column; gap: 5px; padding: 10px 0 8px; }
+    .shape-holder { height: 24px; display: grid; place-items: center; }
+    .duration { grid-template-columns: 1fr 90px; }
+    .options { gap: 8px; }
+    .panel { padding: 22px; }
+    fieldset + fieldset { margin-top: 22px; }
+  }
+  @media (min-width: 860px) {
+    main { width: min(1040px, 100% - 64px); margin-top: clamp(30px, 6vh, 80px); }
+    .layout { grid-template-columns: 1.55fr 1fr; gap: 20px; }
+    .intro { font-size: 15px; margin-bottom: 24px; }
+    #reset { padding: 0 12px; border: 1px solid var(--line); }
+    #result { position: sticky; top: 20px; }
+    .monitor { display: grid; place-items: center; height: 205px; background: #0e1112; margin: 0 0 20px; border-radius: 8px; container-type: size; }
+    .frame {
+      width: min(88cqw, 82cqh * var(--ratio));
+      aspect-ratio: var(--ratio);
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+      border: 1px solid #b99464;
+      background:
+        linear-gradient(to right, transparent calc(100% - 1px), #ffda9e29 0) 0 0/33.333% 100%,
+        linear-gradient(to bottom, transparent calc(100% - 1px), #ffda9e29 0) 0 0/100% 33.333%,
+        radial-gradient(ellipse at center, #463a2d, #24201d);
+    }
+    .frame span { font: 600 17px var(--mono); letter-spacing: .04em; }
+    #prompt { min-height: 9.5em; }
+    footer { text-align: center; margin-top: 20px; }
+  }
+  #entries { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  #entries .choice { font-size: clamp(13px,3.7vw,15px); }
+  #entryHint { margin-top: 9px; }
+  #settings .workflow { border-color: #675338; }
+  #settings legend:has(.clear-one) { width: 100%; }
+  .clear-one { float: right; min-height: 28px; padding: 0 2px 0 8px; font-size: 12px; color: var(--accent); font-weight: 500; }
+  .clear-one:hover { text-decoration: underline; }
+  #standard { margin: 0 0 16px; font-size: 13px; width: 100%; border: 1px dashed #977b53; color: var(--accent); padding: 6px; line-height: 1.6; }
+  .monitor.pending .frame { width: 90%; height: 82%; aspect-ratio: auto; border-style: dashed; background: none; }
+  .monitor.pending #aspect { font-size: 14px; font-weight: 500; font-family: inherit; color: var(--muted); }
+  #settings { min-width: 0; display: grid; gap: 14px; }
+  .step { display: flex; align-items: center; gap: 10px; font-size: 19px; margin-bottom: 14px; }
+  .step span { color: var(--accent); font: 600 13px var(--mono); border: 1px solid #856b47; padding: 5px 6px; border-radius: 6px; }
+  #goals { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  #goals .choice { text-align: center; font-size: clamp(12px, 3.1vw, 14px); padding: 3px 1px; line-height: 1.5; }
+  #goalHint { color: var(--accent); }
+  .fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; margin-top: 14px; }
+  .fields label { font-size: 14px; font-weight: 600; }
+  .full { grid-column: 1 / -1; }
+  .fields :is(select,textarea,input) {
+    display: block; width: 100%; min-height: 44px; border-radius: 8px;
+    font-family: inherit; font-size: 16px; font-weight: 400; line-height: 1.5;
+    color: var(--text); background: var(--control); border: 1px solid #42494c; padding: 8px; margin-top: 5px;
+  }
+  .fields textarea { resize: vertical; }
+  .fields :is(input,textarea)::placeholder { color: #abb1b4; font-size: 14px; }
+  .fields select { cursor: pointer; padding-left: 6px; }
+  .fields .note { margin-top: -6px; }
+  .help { font-size: 12px; color: var(--muted); font-weight: 400; }
+  .extra { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+  summary { color: var(--accent); font-size: 14px; font-weight: 600; cursor: pointer; padding: 5px 0; }
+  #prompt { min-height: 14em; font-size: 16px; }
+  @media (max-width: 399px) {
+    h1 { font-size: clamp(17px, 5.6vw, 22px); letter-spacing: 0; }
+    #reset { font-size: 12px; gap: 4px; padding: 0; }
+  }
+  @media (max-width: 379px) {
+    .fields { grid-template-columns: minmax(0, 1fr); }
+    #goals .choice { font-size: 12px; }
+  }
+  @media (min-width: 860px) {
+    .monitor { height: clamp(110px, 20vh, 205px); }
+    #prompt { height: clamp(320px, 46vh, 510px); }
+    #result { position: sticky; }
+  }
+  @media (max-height: 650px) { #result { position: static; } }
+  @media (forced-colors: active) {
+    input:checked + .choice, .preset[aria-pressed=true] { border: 3px solid Highlight; }
+    button { border: 1px solid ButtonText; }
+  }
+  @supports (field-sizing: content) {
+    #prompt { field-sizing: content; height: auto; max-height: 34em; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <div class="brand">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 6 18-4 1 4-18 4zm1 4h18v11H3zM7 5l4 3m2-4 4 3M7 15h10"/></svg>
+        MAGI FILM DIRECTOR
+      </div>
+      <h1>映像の企画と生成設定</h1>
+    </div>
+    <button type="button" id="reset">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg>
+      初期設定に戻す
+    </button>
+  </header>
+  <p class="intro">入力後に「依頼文をコピー」を押し、元のチャットに貼り付けて送信してください。</p>
+  <noscript>設定を選ぶには、JavaScriptを有効にしてブラウザーで開いてください。</noscript>
+  <div class="layout" id="app" hidden>
+    <div id="settings">
+      <section class="panel workflow" aria-labelledby="entryTitle">
+        <fieldset aria-describedby="entryHint">
+          <legend id="entryTitle">入力方法</legend>
+          <div id="entries" class="options"></div>
+          <p class="note" id="entryHint" role="status"></p>
+        </fieldset>
+      </section>
+      <section class="panel" aria-labelledby="planTitle">
+        <h2 id="planTitle" class="step"><span>01</span>企画</h2>
+        <fieldset aria-describedby="goalHint">
+          <legend>どこまで依頼しますか？</legend>
+          <div class="options" id="goals"></div>
+          <p class="note" id="goalHint" role="status"></p>
+        </fieldset>
+        <p class="note">「相談する」を選ぶと、チャットで候補を比較できます。「おまかせ」の項目はAIが決めます。</p>
+        <div class="fields">
+          <label>キャラクター<select id="character"></select></label>
+          <label>シナリオ<select id="story"></select></label>
+          <p id="sourceHint" class="full note" hidden></p>
+          <label class="full" id="personaRow">名前・外見・性格・目的 <span class="help">任意</span>
+            <textarea id="persona" rows="2" placeholder="例　凛。赤いコートの寡黙な旅人。故郷の灯台を探している"></textarea>
+          </label>
+          <label class="full"><span id="plotLabel">物語のヒント</span> <span class="help" id="plotHelp">任意</span>
+            <textarea id="plot" rows="2" placeholder="例　夜明けの港に一通の手紙が届く"></textarea>
+          </label>
+          <label>舞台・世界観<select id="world"></select></label>
+          <label>映像スタイル<select id="style"></select></label>
+          <label>ジャンル・雰囲気<select id="mood"></select></label>
+          <label>結末<select id="ending"></select></label>
+          <label class="full" id="worldRow" hidden>場所・時代・世界観の指定<input id="worldText" placeholder="例　雨上がりの京都、昭和初期"></label>
+          <label class="full" id="styleRow" hidden>映像スタイルの指定<input id="styleText" placeholder="例　淡い水彩の絵本風"></label>
+          <label class="full" id="moodRow" hidden>ジャンル・雰囲気の指定<input id="moodText" placeholder="例　どこか懐かしい青春劇"></label>
+          <label class="full" id="endingRow" hidden>結末の指定<input id="endingText" placeholder="例　差出人が未来の自分だとわかる"></label>
+        </div>
+        <details class="extra">
+          <summary>用途・登場人物の関係・演出の希望</summary>
+          <div class="fields">
+            <label class="full">用途<select id="purpose"></select></label>
+            <label class="full" id="relationRow">相手役・関係性 <span class="help">任意</span>
+              <input id="relation" placeholder="例　主人公を追う刑事は、かつての親友">
+            </label>
+            <label class="full">演出の強さ<select id="intensity"></select></label>
+            <label class="full">希望・避けたい表現 <span class="help">任意</span>
+              <textarea rows="2" id="notes" placeholder="例　長回しで、画面に文字は入れない"></textarea>
+            </label>
+          </div>
+        </details>
+      </section>
+      <section class="panel" aria-labelledby="techTitle">
+      <h2 id="techTitle" class="step"><span>02</span>生成設定</h2>
+      <button id="standard" type="button" hidden>標準設定を使う<br>Magi V2・1080p・30秒・16:9・音声付き</button>
+      <fieldset>
+        <legend><span aria-hidden="true">01</span>モデル</legend>
+        <div class="options" id="models" style="--cols:3"></div>
+      </fieldset>
+      <fieldset aria-describedby="resolutionError">
+        <legend><span aria-hidden="true">02</span>解像度</legend>
+        <div class="options" id="resolutions" style="--cols:4"></div>
+        <p class="alert" id="resolutionError" role="alert"></p>
+      </fieldset>
+      <fieldset>
+        <legend><span aria-hidden="true">03</span>映像の長さ（秒）</legend>
+        <div class="duration">
+          <div class="options" id="presets" style="--cols:5"></div>
+          <label class="number">
+            <input id="seconds" type="number" inputmode="numeric" required min="4" max="30" step="1" value="30" aria-label="秒数を直接入力" aria-describedby="range durationError">
+            <span>秒</span>
+          </label>
+        </div>
+        <p class="note" id="range"></p>
+        <p class="alert" id="durationError" role="alert"></p>
+      </fieldset>
+      <fieldset aria-describedby="ratioError">
+        <legend><span aria-hidden="true">04</span>画面比率</legend>
+        <div class="options" id="ratios"></div>
+        <p class="alert" id="ratioError" role="alert"></p>
+      </fieldset>
+      <fieldset>
+        <legend><span aria-hidden="true">05</span>音声</legend>
+        <div class="options" id="sounds" style="--cols:2"></div>
+        <div class="fields" id="voiceRow">
+          <label class="full">セリフ・ナレーション<select id="voice"></select></label>
+          <label class="full" id="lineRow" hidden>読み上げる言葉 <span class="help">任意</span>
+            <textarea id="line" rows="2" placeholder="セリフやナレーションの原文"></textarea>
+          </label>
+        </div>
+        <p class="note" id="muteHint" hidden>無音のため、セリフ・ナレーションの指定は依頼文に含めません。</p>
+      </fieldset>
+      </section>
+    </div>
+    <section class="panel" id="result" aria-labelledby="resultTitle">
+      <div class="monitor" aria-hidden="true"><div class="frame" id="frame"><span id="aspect"></span></div></div>
+      <h2 id="resultTitle">チャットへの依頼文</h2>
+      <textarea readonly rows="9" id="prompt" aria-labelledby="resultTitle" spellcheck="false"></textarea>
+      <button type="button" id="copy" disabled>
+        <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>
+        依頼文をコピー
+      </button>
+      <p id="status" role="status"></p>
+    </section>
+  </div>
+  <footer>
+    <p>この画面では依頼文を作成するだけで、外部通信や課金は発生しません。選択肢は代表的な設定です。</p>
+    <p>生成前にChatGPTが設定の対応状況と必要な連携先への接続を確認します。<br>接続を求められたら、ChatGPTの「プラグイン」で<strong>Higgsfield</strong>などの指定されたサービスを検索し、「接続」を選んでください。</p>
+  </footer>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const models = {
+  'Magi V2':       { resolutions: ['1080p'], min: 4, wide: true },
+  'Seedance 2.5':  { resolutions: ['720p', '1080p', '4K'], min: 4, wide: true },
+  'Wan 3.0 Prime': { resolutions: ['480p', '720p', '1080p'], min: 2, wide: false }
+};
+const mixedLabel = 'チャットと併用';
+const defaults = { entry: 'まとめて入力', goal: '企画を相談', model: 'Magi V2', resolution: '1080p', ratio: '16:9', sound: '音声付き' };
+const seconds = byId('seconds');
+const promptBox = byId('prompt');
+const copy = byId('copy');
+const statusText = byId('status');
+
+function addChoices(id, name, values, render) {
+  for (const value of values) {
+    const label = document.createElement('label');
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = name;
+    radio.value = value;
+    radio.setAttribute('aria-label', value);
+    radio.checked = value === defaults[name];
+    const content = document.createElement('span');
+    content.className = 'choice';
+    content.innerHTML = render ? render(value) : value;
+    label.append(radio, content);
+    byId(id).append(label);
+  }
+}
+
+addChoices('entries', 'entry', [defaults.entry, mixedLabel]);
+addChoices('goals', 'goal', ['企画を相談', '脚本まで', 'プロンプトだけ', '動画まで']);
+addChoices('models', 'model', Object.keys(models), value => {
+  const [brand, ...version] = value.split(' ');
+  return brand + ' <small>' + version.join(' ') + '</small>';
+});
+addChoices('resolutions', 'resolution', ['480p','720p','1080p','4K']);
+addChoices('ratios', 'ratio', ['16:9','9:16','1:1','4:3','3:4','21:9'], value => {
+  const [w, h] = value.split(':').map(Number);
+  const scale = 22 / Math.max(w, h);
+  return '<span class="shape-holder" aria-hidden="true"><span class="shape" style="--w:' +
+    Math.round(w * scale) + 'px;--h:' + Math.round(h * scale) + 'px"></span></span>' + value;
+});
+addChoices('sounds', 'sound', ['音声付き', '音声なし'], value => {
+  const waves = value === '音声付き' ? 'M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14' : 'M16 9l6 6m0-6-6 6';
+  return '<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z' + waves + '"/></svg>' + value;
+});
+for (const n of [5, 10, 15, 20, 30]) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'preset';
+  button.textContent = n;
+  button.setAttribute('aria-label', n + '秒');
+  button.addEventListener('click', () => { seconds.value = n; edited.add('seconds'); update(); });
+  byId('presets').append(button);
+}
+
+function showStatus(text, state = '') {
+  statusText.className = state;
+  statusText.textContent = text;
+}
+
+const ask = '相談する';
+const auto = 'おまかせ';
+const custom = '自由入力';
+const ideas = '3案から選ぶ';
+const supplied = '持ち込み原案';
+const creative = {
+  character: [ask, '添付画像', 'オリジナル', '前作のキャラ', '人物なし', auto],
+  story: [ideas, supplied, '前作の続き', '情景・動きのみ', auto, ask],
+  world: [ask, '現代の街', '大自然', '近未来', '幻想世界', '時代劇の世界', custom, auto],
+  style: [ask, '実写風', 'アニメ調', '3DCG', '手描き風', 'ドキュメンタリー', custom, auto],
+  mood: [ask, '心温まる', '切ない', 'コメディ', 'サスペンス', '壮大', 'ミステリアス', custom, auto],
+  ending: [auto, '希望のある結末', '余韻を残す', 'どんでん返し', '次回に続く', custom, ask],
+  purpose: ['指定なし', '短編映画', 'シリーズ作品', 'SNS用動画', '商品紹介', 'ミュージックビデオ', ask],
+  intensity: [auto, '控えめ', '自然な強さ', 'ダイナミック', ask],
+  voice: [auto, '音楽・効果音のみ', 'セリフあり', 'ナレーションあり', '環境音のみ', ask]
+};
+for (const [id, choices] of Object.entries(creative)) {
+  const blank = new Option('未指定', '');
+  blank.hidden = true;
+  byId(id).add(blank);
+  for (const item of choices) byId(id).add(new Option(item, item));
+  byId(id).selectedIndex = 1;
+}
+const labels = {
+  character: 'キャラクター', story: 'シナリオ', world: '舞台・世界観', style: '映像スタイル',
+  mood: 'ジャンル・雰囲気', ending: '結末', purpose: '用途', intensity: '演出の強さ', voice: '音声演出'
+};
+const edited = new Set();
+const selected = name => document.querySelector('input[name="' + name + '"]:checked')?.value || '';
+const isMixed = () => selected('entry') === mixedLabel;
+const radioGroups = ['goal','model','resolution','ratio','sound'];
+function setRadio(name, value) {
+  for (const radio of document.querySelectorAll('input[name="' + name + '"]')) {
+    radio.checked = radio.value === value;
+  }
+}
+function switchMode() {
+  const mixed = isMixed();
+  for (const name of radioGroups) {
+    if (!edited.has(name)) setRadio(name, mixed ? '' : defaults[name]);
+  }
+  for (const id of Object.keys(creative)) {
+    const field = byId(id);
+    field.options[0].hidden = !mixed;
+    if (!edited.has(id)) field.selectedIndex = mixed ? 0 : 1;
+  }
+  if (!edited.has('seconds')) seconds.value = mixed ? '' : '30';
+}
+const clears = new Map();
+for (const name of [...radioGroups, 'seconds']) {
+  const container = name === 'seconds' ? seconds : document.querySelector('input[name="' + name + '"]');
+  const legend = container.closest('fieldset').querySelector('legend');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'clear-one';
+  button.textContent = '未指定に戻す';
+  button.setAttribute('aria-label', legend.lastChild.textContent + 'を未指定に戻す');
+  button.addEventListener('click', () => {
+    if (name === 'seconds') seconds.value = '';
+    else setRadio(name, '');
+    edited.delete(name);
+    update();
+    container.closest('fieldset').querySelector('input:enabled')?.focus({preventScroll:true});
+  });
+  legend.append(button);
+  clears.set(name, button);
+}
+byId('standard').addEventListener('click', () => {
+  for (const name of radioGroups.filter(key => key !== 'goal')) {
+    setRadio(name, defaults[name]);
+    edited.add(name);
+  }
+  seconds.value = '30';
+  edited.add('seconds');
+  update();
+});
+function compose(goal, settings, sound) {
+  const val = id => byId(id).value;
+  const hasText = id => val(id).trim() !== '';
+  const character = val('character');
+  const story = val('story');
+  const none = character === '人物なし';
+  const photo = character === '添付画像';
+  const prior = character === '前作のキャラ' || story === '前作の続き';
+  const mute = sound === '音声なし';
+  const spoken = !mute && ['セリフあり','ナレーションあり'].includes(val('voice'));
+  const needsPlot = story === supplied && !hasText('plot');
+  const production = goal === '動画まで';
+  const plan = goal === '企画を相談';
+  const scriptOnly = goal === '脚本まで';
+  const sceneOnly = story === '情景・動きのみ';
+  const options = story === ideas;
+  byId('personaRow').hidden = none;
+  byId('relationRow').hidden = none;
+  byId('ending').parentElement.hidden = sceneOnly;
+  byId('endingRow').hidden = sceneOnly || val('ending') !== custom;
+  byId('voiceRow').hidden = mute;
+  byId('lineRow').hidden = !spoken;
+  byId('muteHint').hidden = !mute;
+  byId('plotLabel').textContent = sceneOnly ? '情景・動きの希望' : story === supplied ? '使用する原案' : story === '前作の続き' ? '前作のラスト・続きの希望' : '物語のヒント';
+  byId('plotHelp').textContent = story === supplied ? '空欄ならチャットで確認' : '任意';
+  const hints = [];
+  if (photo) hints.push('参照する画像をチャットに添付してください。');
+  if (prior) hints.push('前作が分かる情報をチャットで指定してください。');
+  if (options) hints.push('3案から選ぶまで、次の工程は保留します。');
+  byId('sourceHint').hidden = !hints.length;
+  byId('sourceHint').textContent = hints.join('');
+  byId('goalHint').textContent = !goal
+    ? 'チャットで決めた依頼範囲を引き継ぎます。未定なら企画の相談までです。'
+    : production
+    ? '選択した案と設定に沿って、チャットで動画を1本生成します。'
+    : (plan ? '今回は企画の相談までです。' : scriptOnly ? '設定と秒数付きの脚本を作ります。' : '生成用のプロンプトを作ります。') + '動画生成は行いません。';
+
+  const mixed = isMixed();
+  const prefix = '@magi-film-director ' + (mixed ? 'フォームとチャットを併用します。' : '');
+  const lines = [prefix + (!goal ? '今回の依頼範囲を引き継ぎ、未定なら企画の相談までにしてください。' : plan ? '今回は映像の企画だけを相談したいです。'
+    : scriptOnly ? (sceneOnly ? '時間配分付きの映像構成案まで作ってください。' : '設定をまとめ、秒数付きの脚本まで作ってください。')
+    : production ? '企画が決まったら動画を1本作ってください。' : '映像生成用のプロンプトだけを作ってください。')];
+  if (mixed) lines.push('この企画で決めた内容を保ち、以下で明示した項目だけを更新してください。必要な未決定事項だけチャットで聞いてください。');
+  const askFor = [], delegate = [], chosen = [], notes = [];
+  for (const [id, label] of Object.entries(labels)) {
+    if ((id === 'voice' && mute) || (id === 'ending' && sceneOnly) || (id === 'story' && (options || story === supplied))) continue;
+    const value = val(id);
+    if (id === 'purpose' && value === '指定なし') continue;
+    if (byId(id + 'Row') && creative[id].includes(custom)) byId(id + 'Row').hidden = value !== custom;
+    if (!value) continue;
+    if (value === ask || value === custom && !hasText(id + 'Text')) askFor.push(label);
+    else if (value === auto) delegate.push(label);
+    else if (value === custom) notes.push('【' + label + '】' + val(id + 'Text'));
+    else chosen.push(label + 'は' + (id === 'character' && photo ? '添付画像をもとに設定' : value));
+  }
+  if (chosen.length) lines.push(chosen.join('、') + '。');
+  if (!none && hasText('persona')) notes.push('【名前・外見・性格・目的】' + val('persona'));
+  if (!none && hasText('relation')) notes.push('【相手役・関係性】' + val('relation'));
+  if (hasText('plot')) notes.push('【' + byId('plotLabel').textContent + '】' + val('plot'));
+  if (spoken && hasText('line')) notes.push('【' + (val('voice') === 'セリフあり' ? 'セリフ' : 'ナレーション') + '原文】' + val('line'));
+  if (hasText('notes')) notes.push('【希望・避けたい表現】' + val('notes'));
+  if (notes.length) lines.push(...notes);
+  if (settings) lines.push('【映像仕様】' + settings);
+  if (delegate.length) lines.push(delegate.join('、') + 'の未指定部分はおまかせします。');
+  if (needsPlot) askFor.push('持ち込み原案の内容');
+  if (character === 'オリジナル' && !hasText('persona')) lines.push('主人公の役割・性格・目的が異なる候補を出し、私に選ばせてください。');
+  if (sceneOnly) lines.push('物語を加えず、情景と動きで構成してください。');
+  if (photo) askFor.push('参照する画像');
+  if (prior) askFor.push('前作の情報');
+  if (askFor.length) lines.push(askFor.join('、') + 'のうち、未確定の点だけを選択式で聞いてください。');
+  if (options) lines.push('シナリオは展開が異なる3案を提示し、私が選ぶまで次の工程に進まないでください。');
+  if (goal) lines.push(production
+    ? '動画生成の前に、必要なサービスの接続と費用を確認してください。'
+    : '外部への素材送信・課金・画像や動画の生成はしないでください。');
+  return lines.join('\n');
+}
+
+function update() {
+  const mixed = isMixed();
+  byId('entryHint').textContent = mixed
+    ? 'ここで指定した項目だけを依頼文に含めます。前に決めた内容はチャットで引き継ぎ、残りは相談できます。'
+    : '初期値も依頼文に含めます。一部だけ入力する場合は「チャットと併用」を選んでください。';
+  byId('standard').hidden = !mixed;
+  for (const [name, button] of clears) {
+    button.hidden = !mixed || !(name === 'seconds' ? seconds.value : selected(name));
+  }
+  const model = selected('model');
+  const spec = models[model] || {resolutions: ['480p','720p','1080p','4K'], min: 2, wide: true};
+  const resolution = selected('resolution');
+  const ratio = selected('ratio');
+  const sound = selected('sound');
+  const duration = seconds.valueAsNumber;
+  const resolutionInvalid = !!resolution && !spec.resolutions.includes(resolution);
+  const ratioInvalid = !spec.wide && ratio === '21:9';
+  seconds.min = spec.min;
+  seconds.required = !mixed;
+  seconds.placeholder = mixed ? '—' : '';
+  const durationInvalid = !seconds.validity.valid || ((!mixed || seconds.value !== '') && !Number.isInteger(duration));
+  seconds.setAttribute('aria-invalid', String(durationInvalid));
+  for (const radio of document.querySelectorAll('[name=resolution]')) {
+    radio.disabled = !spec.resolutions.includes(radio.value);
+  }
+  document.querySelector('[value="21:9"]').disabled = !spec.wide;
+  for (const button of document.querySelectorAll('.preset')) {
+    button.setAttribute('aria-pressed', String(Number(button.textContent) === duration));
+  }
+  byId('range').textContent = spec.min + '〜30秒の範囲で、1秒単位の直接入力もできます。';
+  byId('resolutionError').textContent = resolutionInvalid ?
+    model + 'では' + resolution + 'を選べません。' + spec.resolutions.join('・') + 'から選び直してください。' : '';
+  byId('ratioError').textContent = ratioInvalid ?
+    model + 'では21:9を選べません。別の画面比率を選んでください。' : '';
+  byId('durationError').textContent = durationInvalid ?
+    spec.min + '〜30秒の整数を入力してください。' : '';
+  const [w, h] = ratio.split(':').map(Number);
+  byId('frame').parentElement.classList.toggle('pending', !ratio);
+  byId('frame').style.setProperty('--ratio', ratio ? w / h : 1);
+  byId('aspect').textContent = ratio || '画面比率は未指定';
+  const errors = [resolutionInvalid && '解像度', durationInvalid && '映像の長さ', ratioInvalid && '画面比率'].filter(Boolean);
+  copy.disabled = errors.length > 0;
+  const values = [model, resolution, seconds.value ? duration + '秒' : '', ratio, sound].filter(Boolean);
+  const request = compose(selected('goal'), values.join('、'), sound);
+  promptBox.value = copy.disabled ? '' : request;
+  promptBox.scrollTop = 0;
+  promptBox.placeholder = copy.disabled ? '設定を修正すると依頼文が表示されます。' : '';
+  if (copy.disabled) showStatus(errors.join('・') + 'を修正してください。', 'warning');
+  else showStatus('依頼文を直接選択してコピーすることもできます。');
+}
+
+byId('settings').addEventListener('input', event => {
+  const el = event.target;
+  if (el.name === 'entry') switchMode();
+  else if (el.type === 'radio') edited.add(el.name);
+  else if (el.tagName === 'SELECT' || el === seconds) {
+    if (el.value) edited.add(el.id);
+    else edited.delete(el.id);
+  }
+  update();
+});
+byId('settings').addEventListener('click', event => {
+  const radio = event.target;
+  if (radio.type === 'radio' && radio.name !== 'entry' && radio.checked) edited.add(radio.name);
+});
+byId('reset').addEventListener('click', () => {
+  for (const radio of document.querySelectorAll('input[type=radio]')) {
+    radio.checked = defaults[radio.name] === radio.value;
+  }
+  edited.clear();
+  switchMode();
+  for (const field of document.querySelectorAll('#settings textarea, #settings input:not([type])')) field.value = '';
+  byId('settings').querySelector('details').open = false;
+  seconds.value = 30;
+  update();
+  showStatus('初期設定に戻しました。', 'success');
+});
+copy.addEventListener('click', async () => {
+  const text = promptBox.value;
+  if (!text || copy.disabled) return;
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    copied = true;
+  } catch {
+    if (promptBox.value !== text) return;
+    promptBox.focus();
+    promptBox.select();
+    promptBox.setSelectionRange(0, text.length);
+    try { copied = document.execCommand('copy'); } catch {}
+  }
+  if (promptBox.value !== text) return;
+  if (copied) showStatus('コピーしました。チャットに貼り付けてください。', 'success');
+  else showStatus('自動コピーできませんでした。選択した依頼文を手動でコピーしてください。', 'warning');
+});
+update();
+byId('app').hidden = false;
+</script>
+</body>
+</html>

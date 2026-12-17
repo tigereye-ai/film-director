@@ -1,0 +1,13 @@
+interface:
+  display_name: 映画企画・演出｜Magi V2・Seedance・Wan
+  short_description: フォームとチャットを併用してキャラや脚本を決め、映像の演出から生成・確認まで進める
+  default_prompt: $magi-film-director で新しい映画の企画を始めたい。設定画面のリンクと、フォーム・チャット・両方を併用の3つの選択肢を出して。
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true
