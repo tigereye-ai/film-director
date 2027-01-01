@@ -23,6 +23,7 @@ cd magi-film-director
 
 - [企画と脚本](references/brief.md) では、決定済みの条件を引き継いで未定の要素を聞き取ります。
 - [演出設計](references/direction.md) では、モンタージュ、クレショフ効果、イマジナリーライン、180度・30度ルールをカット割りに反映します。
+- [実写質感制作 SOP](references/cinematic-production-sop.md) は素材設計、MAGI-2の生成、質感QA、4K・60fps仕上げ、Instagram Reels用プロンプト、制作記録を通しで管理する手順です。
 - [マテリアルディレクション](references/material-direction.md) では工業製品・人物・建築などの素材と照明、反射、微細構造、連続性を設計し、生成後に質感QAを行います。フォームの質感プリセットから指定できます。
 - [出力設定](references/selection.md) と [接続確認](references/connections.md) では利用可能なモデルと条件を確認します。動画生成には Higgsfield などの対応サービスとの接続が必要で、料金が発生する場合があります。
 
