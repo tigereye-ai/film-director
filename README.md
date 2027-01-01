@@ -23,6 +23,7 @@ cd magi-film-director
 
 - [企画と脚本](references/brief.md) では、決定済みの条件を引き継いで未定の要素を聞き取ります。
 - [演出設計](references/direction.md) では、モンタージュ、クレショフ効果、イマジナリーライン、180度・30度ルールをカット割りに反映します。
+- [マテリアルディレクション](references/material-direction.md) では工業製品・人物・建築などの素材と照明、反射、微細構造、連続性を設計し、生成後に質感QAを行います。フォームの質感プリセットから指定できます。
 - [出力設定](references/selection.md) と [接続確認](references/connections.md) では利用可能なモデルと条件を確認します。動画生成には Higgsfield などの対応サービスとの接続が必要で、料金が発生する場合があります。
 
 ## ローカルでの映像確認
@@ -34,3 +35,5 @@ python3 scripts/inspect_film.py input.mp4 review
 ```
 
 `report.json` で動画の仕様を、`overview.jpg` と `cuts.jpg` で映像とカットの前後を確認します。撮影角度の判定や演出の評価には目視確認が必要です。
+
+フォームの質感設定の回帰テスト（Node.js）：`node tests/material-direction.test.cjs`。

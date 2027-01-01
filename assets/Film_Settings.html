@@ -274,6 +274,16 @@
           </div>
         </details>
       </section>
+      <section class="panel" aria-labelledby="materialTitle">
+        <h2 id="materialTitle">マテリアルディレクション（質感演出）</h2>
+        <p class="note">素材・照明・反射・微細構造・カット間の一貫性を指定します。写実化が不要な場合は既存画風を維持できます。</p>
+        <div class="fields">
+          <label class="full">質感プリセット<select id="material"></select></label>
+          <label class="full">素材・照明・反射・微細構造の指定 <span class="help">任意</span>
+            <textarea id="materialNotes" rows="3" placeholder="例　光沢セラミック、切削チタン、マットゴム、矩形照明の反射、微細傷、濡れた床"></textarea>
+          </label>
+        </div>
+      </section>
       <section class="panel" aria-labelledby="techTitle">
       <h2 id="techTitle" class="step"><span>02</span>生成設定</h2>
       <button id="standard" type="button" hidden>標準設定を使う<br>Magi V2・1080p・30秒・16:9・音声付き</button>
@@ -410,6 +420,7 @@ const creative = {
   ending: [auto, '希望のある結末', '余韻を残す', 'どんでん返し', '次回に続く', custom, ask],
   purpose: ['指定なし', '短編映画', 'シリーズ作品', 'SNS用動画', '商品紹介', 'ミュージックビデオ', ask],
   intensity: [auto, '控えめ', '自然な強さ', 'ダイナミック', ask],
+  material: ['指定なし', '工業製品・サイバーパンク実写', '人物・アンドロイド実写', '都市・建築実写', '既存画風を維持', '自由指定'],
   voice: [auto, '音楽・効果音のみ', 'セリフあり', 'ナレーションあり', '環境音のみ', ask]
 };
 for (const [id, choices] of Object.entries(creative)) {
@@ -421,7 +432,7 @@ for (const [id, choices] of Object.entries(creative)) {
 }
 const labels = {
   character: 'キャラクター', story: 'シナリオ', world: '舞台・世界観', style: '映像スタイル',
-  mood: 'ジャンル・雰囲気', ending: '結末', purpose: '用途', intensity: '演出の強さ', voice: '音声演出'
+  mood: 'ジャンル・雰囲気', ending: '結末', purpose: '用途', intensity: '演出の強さ', material: '質感プリセット', voice: '音声演出'
 };
 const edited = new Set();
 const selected = name => document.querySelector('input[name="' + name + '"]:checked')?.value || '';
@@ -519,7 +530,7 @@ function compose(goal, settings, sound) {
   for (const [id, label] of Object.entries(labels)) {
     if ((id === 'voice' && mute) || (id === 'ending' && sceneOnly) || (id === 'story' && (options || story === supplied))) continue;
     const value = val(id);
-    if (id === 'purpose' && value === '指定なし') continue;
+    if (['purpose','material'].includes(id) && value === '指定なし') continue;
     if (byId(id + 'Row') && creative[id].includes(custom)) byId(id + 'Row').hidden = value !== custom;
     if (!value) continue;
     if (value === ask || value === custom && !hasText(id + 'Text')) askFor.push(label);
@@ -532,6 +543,10 @@ function compose(goal, settings, sound) {
   if (!none && hasText('relation')) notes.push('【相手役・関係性】' + val('relation'));
   if (hasText('plot')) notes.push('【' + byId('plotLabel').textContent + '】' + val('plot'));
   if (spoken && hasText('line')) notes.push('【' + (val('voice') === 'セリフあり' ? 'セリフ' : 'ナレーション') + '原文】' + val('line'));
+  if (hasText('materialNotes')) notes.push('【素材・照明・反射・微細構造】' + val('materialNotes'));
+  if ((val('material') && val('material') !== '指定なし') || hasText('materialNotes')) {
+    lines.push('質感演出はreferences/material-direction.mdに沿い、素材の分離・照明・反射・微細構造・時間的一貫性を各カットに反映し、生成後に質感QAを実施してください。');
+  }
   if (hasText('notes')) notes.push('【希望・避けたい表現】' + val('notes'));
   if (notes.length) lines.push(...notes);
   if (settings) lines.push('【映像仕様】' + settings);
